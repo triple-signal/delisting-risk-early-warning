@@ -45,6 +45,7 @@ docs/HANDOFF.md           강태욱 인수인계 안내 (설치·자료 전달·
 src/dart.py               [공동] OpenDART API: get_corp_codes(), get_financials()
 src/mscore.py             [공동] Beneish M-Score 8변수: extract_items(), compute_mscore()
 src/labels.py             [강태욱] KIND 상장폐지 사유 분류: load_delisted()
+src/panel.py              [강태욱] 기업-연도 패널: build(), finalize(), report() → data/panel.csv (`python -m src.panel`)
 src/pilot.py              [임근영] 파일럿 검증: pick_events(), run_pilot(), match_controls(), run_controls(), compare()
 src/company.py            [임근영] 기업개황·다중회사 자산총계: get_company_info(), get_total_assets()
 src/audit.py              [임근영] 감사 신호·강조사항: audit_vars()
