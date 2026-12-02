@@ -1,9 +1,10 @@
 """텍스트 신호: 사업보고서 원문에서 MD&A 추출(T3·T4)과 XI장 제재·소송 추출(T5)"""
 import gzip
 
+import numpy as np
 import pytest
 
-from src.disclosure import (_mentioned, load_xml, mdna, mdna_omitted, sanction_litigation, section,
+from src.disclosure import (_mentioned, load_xml, mdna, mdna_omitted, sanction_litigation, section, split_sentences,
                             text_change)
 
 MDNA = ("1. 예측정보에 대한 주의사항&cr;이 보고서에는 미래에 대한 예측정보가 포함되어 있습니다.&cr;"
@@ -75,3 +76,19 @@ def test_load_xml_handles_gzip_and_euc_kr(tmp_path):
     p = tmp_path / "doc.xml.gz"
     p.write_bytes(gzip.compress(body.encode("cp949")))   # 헤더와 달리 EUC-KR로 저장된 경우
     assert load_xml(p) == body
+
+
+def test_text_change_accepts_custom_embedding():
+    """embed 인자로 다른 표현(임베딩)을 바꿔 끼울 수 있고, 밀집 행렬도 받는다"""
+    def fake_embed(texts):     # 글자 수·'위험' 포함 여부로 만든 2차원 밀집 벡터
+        return np.array([[len(t), 10.0 * ("위험" in t)] for t in texts], dtype=float)
+    a = "당사는 올해 매출이 크게 증가하였습니다. 원가 절감으로 영업이익도 개선되었습니다."
+    same = text_change(a, a, embed=fake_embed)
+    assert same["T3_서술변화"] == pytest.approx(0.0, abs=1e-9)
+    assert same["T4_삭제비율"] == 0.0
+    # 기준값을 1보다 크게 두면 모든 작년 문장이 '삭제'로 판정된다
+    assert text_change(a, a, embed=fake_embed, sim_deleted=1.01)["T4_삭제비율"] == 1.0
+
+
+def test_split_sentences_drops_short_fragments():
+    assert split_sentences("가. 개요\n당사는 올해 매출이 크게 증가하였습니다. 1.") == ["당사는 올해 매출이 크게 증가하였습니다."]

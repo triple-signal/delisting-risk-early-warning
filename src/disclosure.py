@@ -3,7 +3,8 @@
 - T3 서술 변화량: IV. 이사의 경영진단 및 분석의견(MD&A)의 올해·작년 유사도로 측정 (1 − 코사인 유사도)
 - T4 위험 서술 축소: 작년 MD&A 문장 중 올해 비슷한 문장이 없는 비율, 분량 증감률
 - T5 제재·소송: XI. 그 밖에 투자자 보호… 의 '우발부채 등', '제재 등' 항목에서 사실 정보 추출
-유사도는 우선 글자 2~3개 조각(n-gram) 빈도의 코사인 유사도로 계산한다 ([구현] 비교 기준. 임베딩 모델은 추후 추가)
+유사도는 기본으로 글자 2~3개 조각(n-gram) 빈도의 코사인 유사도로 계산한다 ([구현] 비교 기준).
+임베딩 모델은 text_change(embed=...)로 바꿔 끼운다 (임베딩 모듈은 강태욱 담당, 2026-12-02)
 """
 import gzip
 import io
@@ -95,28 +96,38 @@ def mdna(xml):
 
 
 # ---------------- T3·T4 서술 변화 ----------------
-def _sentences(text):
+def split_sentences(text):
+    """MD&A를 문장 단위로 나눈다. 15자 미만 조각(표 조각·번호)은 제외"""
     parts = re.split(r"(?<=다\.)\s+|(?<=[.!?])\s+|\n+", text)
-    return [p.strip() for p in parts if len(p.strip()) >= 15]   # 표 조각·번호 같은 짧은 조각 제외
+    return [p.strip() for p in parts if len(p.strip()) >= 15]
 
 
-def _vectorize(docs):
-    return CountVectorizer(analyzer="char_wb", ngram_range=(2, 3)).fit_transform(docs)
+def ngram_vectors(texts):
+    """비교 기준 표현: 글자 2~3개 조각 빈도 (희소 행렬, 행 = texts 순서)"""
+    return CountVectorizer(analyzer="char_wb", ngram_range=(2, 3)).fit_transform(texts)
 
 
-def text_change(prev_text, cur_text):
-    """T3 서술 변화량, T4 삭제 비율·분량 증감률"""
+def text_change(prev_text, cur_text, embed=None, sim_deleted=SIM_DELETED):
+    """T3 서술 변화량, T4 삭제 비율·분량 증감률
+
+    embed: 문자열 목록을 받아 행렬(행 = 입력 순서, 밀집·희소 모두 가능)을 돌려주는 함수.
+           None이면 비교 기준(ngram_vectors). 임베딩 모델을 쓸 때는 여기에 넘긴다.
+           모델별 입력 접두어(E5의 "query: " 등)와 길이 한도를 넘는 문서의 분할·평균은 embed 안에서 처리한다.
+    sim_deleted: 작년 문장의 올해 최대 유사도가 이 값 미만이면 '삭제된 서술'.
+           기본값 0.5는 n-gram 기준에 맞춘 값이므로 임베딩 모델을 쓰면 모델별로 다시 정한다.
+    """
     if not prev_text or not cur_text:
         return {"T3_서술변화": np.nan, "T4_삭제비율": np.nan, "T4_분량변화": np.nan}
-    v = _vectorize([prev_text, cur_text])
-    t3 = 1 - cosine_similarity(v[0], v[1])[0, 0]
-    ps, cs = _sentences(prev_text), _sentences(cur_text)
+    embed = embed or ngram_vectors
+    v = embed([prev_text, cur_text])
+    t3 = 1 - cosine_similarity(v[0:1], v[1:2])[0, 0]
+    ps, cs = split_sentences(prev_text), split_sentences(cur_text)
     deleted = np.nan
     if ps and cs:
-        vs = _vectorize(ps + cs)
+        vs = embed(ps + cs)
         sim = cosine_similarity(vs[:len(ps)], vs[len(ps):])
-        deleted = float((sim.max(axis=1) < SIM_DELETED).mean())
-    return {"T3_서술변화": t3, "T4_삭제비율": deleted,
+        deleted = float((sim.max(axis=1) < sim_deleted).mean())
+    return {"T3_서술변화": float(t3), "T4_삭제비율": deleted,
             "T4_분량변화": np.log(len(cur_text) / len(prev_text))}
 
 

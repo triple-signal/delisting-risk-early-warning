@@ -49,7 +49,7 @@ src/panel.py              [강태욱] 기업-연도 패널: build(), finalize(),
 src/pilot.py              [임근영] 파일럿 검증: pick_events(), run_pilot(), match_controls(), run_controls(), compare()
 src/company.py            [임근영] 기업개황·다중회사 자산총계: get_company_info(), get_total_assets()
 src/audit.py              [임근영] 감사 신호·강조사항: audit_vars()
-src/disclosure.py         [임근영] 사업보고서 원문 텍스트: fetch_document(), mdna(), text_change(), sanction_litigation(), text_vars()
+src/disclosure.py         [임근영] 사업보고서 원문 텍스트: fetch_document(), mdna(), split_sentences(), ngram_vectors(), text_change(embed=...), sanction_litigation(), text_vars()
 src/standardize.py        [임근영] 표준화: abnormal(), winsorize(), zscore(), fill_missing(), standardize()
 src/fusion.py             [임근영] 융합·평가: time_split(), fit_logit(), risk_score(), contributions(), evaluate(), boosting_check()
 notebooks/01_collect_test.ipynb   수집 테스트
@@ -106,9 +106,10 @@ KIND 엑셀은 실제로는 EUC-KR 인코딩 HTML 표다 (`labels.py`의 `_read_
 - 원문 파일 없음 6건 (수집 실패 3건 + 미수집 3건), 전기 금액 열이 없는 재무제표 143줄은 M-Score 결측
 
 다음 단계 (임근영)
-1. 강태욱에게서 `data/panel.csv` 받기 (또는 같은 `data/`로 `python -m src.panel` 직접 실행)
+0. (강태욱 진행 중) 임베딩 파일럿: 모델 비교 결과 공유 대기
+1. 강태욱에게서 `data/panel.csv` 받기 (12-02 요청함) (또는 같은 `data/`로 `python -m src.panel` 직접 실행)
 2. T5 상폐절차 규칙이 일반 문구까지 잡는지 점검 (`사유 발생 후` 8.1% 문제)
-3. 표준화(A3 포함) → 학습·검증 분할 → 융합 모형 → 단일 신호·동일가중과 비교 (H1)
+3. 표준화(A3 포함) → 학습·검증 분할 → 융합 모형 → 단일 신호·동일가중과 비교 (H1). 기존 n-gram T3·T4 결과가 임베딩 비교의 기준선
 4. 신호별 최초 발현 시점 비교 (H2), 개혁 전후 비교 (H3)
 
 ## 역할 분담과 코드 소유 (이후 모든 작업과 기록은 이 구분을 따른다)
@@ -119,6 +120,10 @@ KIND 엑셀은 실제로는 EUC-KR 인코딩 HTML 표다 (`labels.py`의 `_read_
   → `src/pilot.py`, `src/company.py`, `src/audit.py`, `src/disclosure.py`, `src/standardize.py`, `src/fusion.py`, 이후 새 모듈
 - 강태욱 담당: KIND 상장폐지 자료 수집·분류(431건 → 사건 156건), 수집 완료 자료 정리, 기업-연도 패널 구성(재무·감사·텍스트 신호 + 라벨 결합)
   → `src/labels.py`, 새 모듈 `src/panel.py` (이후 강태욱이 만드는 모듈 포함). 융합 모형·가설 검증은 계속 임근영 담당
+- 공시 텍스트 임베딩 (2026-12-02 강태욱에게 이관): 강태욱이 새 모듈을 만들고 `src/disclosure.py`는 import만 한다.
+  임베딩은 `text_change(prev, cur, embed=함수, sim_deleted=기준값)`로 끼운다. `disclosure.py`·T5 규칙은 계속 임근영 담당
+  - 모델 선택(BGE-M3 vs multilingual-E5)은 연구 설계 결정 → 강태욱이 파일럿 32개 보고서 비교 결과를 공유한 뒤 팀이 정함.
+    선택 기준은 라벨을 쓰지 않는 것으로 합의 제안(상투 문구 구분, 사람이 판정한 문장 짝 일치도, 처리 속도). 전체 표본 실행 여부도 그 뒤 판단
 - **작업자 확인**: 세션을 시작하면 `git config user.name`으로 작업자를 확인하고, 그 사람의 담당 모듈만 고친다.
   다른 사람 담당 모듈은 import해서 쓰기만 하고, 고쳐야 하면 먼저 묻는다
 - 커밋 메시지 앞에 담당자를 표시한다: `[임근영]`, `[강태욱]`. 각자 본인 GitHub 계정으로 커밋한다
